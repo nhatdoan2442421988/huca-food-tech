@@ -1,0 +1,10 @@
+node_modules/
+dist/
+data/
+bin/
+.env
+.env.*
+.neon
+*.log
+.neon
+.env.local
