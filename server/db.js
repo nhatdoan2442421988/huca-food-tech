@@ -1,4 +1,3 @@
-import { DatabaseSync } from 'node:sqlite';
 import pg from 'pg';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -46,20 +45,25 @@ export function verifyPassword(password, stored) {
 let sqliteDb = null;
 let pgPool = null;
 
-if (isPg) {
-  const useSsl = !process.env.DATABASE_URL.includes('localhost') && !process.env.DATABASE_URL.includes('127.0.0.1');
-  pgPool = new pg.Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: useSsl ? { rejectUnauthorized: false } : false,
-  });
-} else {
-  const dataDir = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
-  if (!fs.existsSync(dataDir)) {
-    fs.mkdirSync(dataDir, { recursive: true });
+async function ensureConnection() {
+  if (isPg) {
+    if (!pgPool) {
+      const useSsl = !process.env.DATABASE_URL.includes('localhost') && !process.env.DATABASE_URL.includes('127.0.0.1');
+      pgPool = new pg.Pool({
+        connectionString: process.env.DATABASE_URL,
+        ssl: useSsl ? { rejectUnauthorized: false } : false,
+      });
+    }
+  } else if (!sqliteDb) {
+    const { DatabaseSync } = await import('node:sqlite');
+    const dataDir = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+    }
+    const dbPath = path.join(dataDir, 'huca_tech.db');
+    sqliteDb = new DatabaseSync(dbPath);
+    sqliteDb.exec('PRAGMA foreign_keys = ON;');
   }
-  const dbPath = path.join(dataDir, 'huca_tech.db');
-  sqliteDb = new DatabaseSync(dbPath);
-  sqliteDb.exec('PRAGMA foreign_keys = ON;');
 }
 
 function toPgSql(sql) {
@@ -108,6 +112,7 @@ export async function dbExec(sql) {
 }
 
 export async function initDatabase() {
+  await ensureConnection();
   const pk = isPg ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
   const nowDef = isPg ? "DEFAULT CURRENT_TIMESTAMP::text" : "DEFAULT (datetime('now', 'localtime'))";
 
