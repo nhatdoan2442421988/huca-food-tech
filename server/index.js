@@ -142,7 +142,11 @@ app.post('/api/auth/change-password', async (req, res) => {
 app.get('/api/users', requireRole('admin'), async (req, res) => {
   try {
     const rows = await dbAll(`
-      SELECT u.id, u.username, u.role, u.staff_id, u.full_name, u.is_active, u.created_at,
+      SELECT u.id, u.username, u.role, u.staff_id, u.full_name,
+             COALESCE(NULLIF(u.phone, ''), s.phone, '') as phone,
+             COALESCE(NULLIF(u.address, ''), s.address, '') as address,
+             COALESCE(NULLIF(u.start_date, ''), s.start_date, '') as start_date,
+             u.is_active, u.created_at,
              s.code as staff_code, s.role as staff_role
       FROM users u
       LEFT JOIN staff s ON u.staff_id = s.id
@@ -156,13 +160,19 @@ app.get('/api/users', requireRole('admin'), async (req, res) => {
 
 app.post('/api/users', requireRole('admin'), async (req, res) => {
   try {
-    const { username, password, role = 'staff', staff_id = null, full_name } = req.body;
+    const { username, password, role = 'staff', staff_id = null, full_name, phone = '', address = '', start_date = '' } = req.body;
     if (!username || !password || !full_name) return res.status(400).json({ error: 'Thiếu tên đăng nhập, mật khẩu hoặc họ tên' });
     const info = await dbRun(
-      'INSERT INTO users (username, password_hash, role, staff_id, full_name, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      username.trim(), hashPassword(password), role, staff_id || null, full_name.trim(), nowLocal()
+      'INSERT INTO users (username, password_hash, role, staff_id, full_name, phone, address, start_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      username.trim(), hashPassword(password), role, staff_id || null, full_name.trim(), phone.trim(), address.trim(), start_date, nowLocal()
     );
-    res.status(201).json(await dbGet('SELECT id, username, role, staff_id, full_name, is_active, created_at FROM users WHERE id = ?', info.lastInsertRowid));
+    if (staff_id) {
+      await dbRun(
+        'UPDATE staff SET phone = COALESCE(NULLIF(?, \'\'), phone), address = COALESCE(NULLIF(?, \'\'), address), start_date = COALESCE(NULLIF(?, \'\'), start_date) WHERE id = ?',
+        phone.trim(), address.trim(), start_date, staff_id
+      );
+    }
+    res.status(201).json(await dbGet('SELECT id, username, role, staff_id, full_name, phone, address, start_date, is_active, created_at FROM users WHERE id = ?', info.lastInsertRowid));
   } catch (err) {
     handleError(res, err);
   }
@@ -172,16 +182,31 @@ app.put('/api/users/:id', requireRole('admin'), async (req, res) => {
   try {
     const existing = await dbGet('SELECT * FROM users WHERE id = ?', req.params.id);
     if (!existing) return res.status(404).json({ error: 'Không tìm thấy tài khoản' });
-    const { role = existing.role, staff_id = existing.staff_id, full_name = existing.full_name, is_active = existing.is_active, password } = req.body;
+    const {
+      role = existing.role,
+      staff_id = existing.staff_id,
+      full_name = existing.full_name,
+      phone = existing.phone || '',
+      address = existing.address || '',
+      start_date = existing.start_date || '',
+      is_active = existing.is_active,
+      password,
+    } = req.body;
     if (existing.username === 'admin' && (is_active === 0 || is_active === false)) {
       return res.status(400).json({ error: 'Không thể khóa tài khoản admin mặc định' });
     }
     const newHash = password ? hashPassword(password) : existing.password_hash;
     await dbRun(
-      'UPDATE users SET role = ?, staff_id = ?, full_name = ?, is_active = ?, password_hash = ? WHERE id = ?',
-      role, staff_id || null, full_name, is_active ? 1 : 0, newHash, req.params.id
+      'UPDATE users SET role = ?, staff_id = ?, full_name = ?, phone = ?, address = ?, start_date = ?, is_active = ?, password_hash = ? WHERE id = ?',
+      role, staff_id || null, full_name, phone.trim(), address.trim(), start_date, is_active ? 1 : 0, newHash, req.params.id
     );
-    res.json(await dbGet('SELECT id, username, role, staff_id, full_name, is_active, created_at FROM users WHERE id = ?', req.params.id));
+    if (staff_id) {
+      await dbRun(
+        'UPDATE staff SET phone = COALESCE(NULLIF(?, \'\'), phone), address = COALESCE(NULLIF(?, \'\'), address), start_date = COALESCE(NULLIF(?, \'\'), start_date) WHERE id = ?',
+        phone.trim(), address.trim(), start_date, staff_id
+      );
+    }
+    res.json(await dbGet('SELECT id, username, role, staff_id, full_name, phone, address, start_date, is_active, created_at FROM users WHERE id = ?', req.params.id));
   } catch (err) {
     handleError(res, err);
   }
@@ -371,13 +396,17 @@ app.get('/api/dashboard', async (req, res) => {
 // ==================== STAFF ====================
 app.get('/api/staff', async (req, res) => {
   try {
+    const canViewPersonal = ['admin', 'manager', 'director'].includes(req.user.role);
     const rows = await dbAll(`
-      SELECT *,
+      SELECT staff.*,
         (SELECT COUNT(*) FROM tasks WHERE assigned_to = staff.id AND status != 'completed') as active_tasks,
         (SELECT COUNT(*) FROM tasks WHERE assigned_to = staff.id AND status = 'completed') as completed_tasks
       FROM staff
       ORDER BY CASE role WHEN 'Trưởng phòng' THEN 1 WHEN 'Phó phòng' THEN 2 ELSE 3 END, id ASC
     `);
+    if (!canViewPersonal) {
+      return res.json(rows.map((r) => ({ ...r, phone: '', email: '', address: '', start_date: '' })));
+    }
     res.json(rows);
   } catch (err) {
     handleError(res, err);
@@ -386,11 +415,11 @@ app.get('/api/staff', async (req, res) => {
 
 app.post('/api/staff', requireRole('admin', 'manager'), async (req, res) => {
   try {
-    const { code, name, role, specialty = '', phone = '', email = '' } = req.body;
+    const { code, name, role, specialty = '', phone = '', email = '', address = '', start_date = '' } = req.body;
     if (!code || !name || !role) return res.status(400).json({ error: 'Thiếu mã, họ tên hoặc chức vụ' });
     const info = await dbRun(
-      'INSERT INTO staff (code, name, role, specialty, phone, email, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      code.trim(), name.trim(), role, specialty, phone, email, nowLocal()
+      'INSERT INTO staff (code, name, role, specialty, phone, email, address, start_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      code.trim(), name.trim(), role, specialty, phone, email, address, start_date, nowLocal()
     );
     res.status(201).json(await dbGet('SELECT * FROM staff WHERE id = ?', info.lastInsertRowid));
   } catch (err) {
@@ -400,10 +429,10 @@ app.post('/api/staff', requireRole('admin', 'manager'), async (req, res) => {
 
 app.put('/api/staff/:id', requireRole('admin', 'manager'), async (req, res) => {
   try {
-    const { code, name, role, specialty = '', phone = '', email = '', status = 'active' } = req.body;
+    const { code, name, role, specialty = '', phone = '', email = '', address = '', start_date = '', status = 'active' } = req.body;
     await dbRun(
-      'UPDATE staff SET code = ?, name = ?, role = ?, specialty = ?, phone = ?, email = ?, status = ? WHERE id = ?',
-      code, name, role, specialty, phone, email, status, req.params.id
+      'UPDATE staff SET code = ?, name = ?, role = ?, specialty = ?, phone = ?, email = ?, address = ?, start_date = ?, status = ? WHERE id = ?',
+      code, name, role, specialty, phone, email, address, start_date, status, req.params.id
     );
     res.json(await dbGet('SELECT * FROM staff WHERE id = ?', req.params.id));
   } catch (err) {

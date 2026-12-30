@@ -15,13 +15,17 @@ export default function UsersTab({ users, staff, onRefresh }) {
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState('');
   const [form, setForm] = useState({
-    username: '', password: '', role: 'staff', staff_id: '', full_name: '', is_active: true
+    username: '', password: '', role: 'staff', staff_id: '', full_name: '',
+    phone: '', address: '', start_date: '', is_active: true
   });
 
   function openNew() {
     setEditing(null);
     setError('');
-    setForm({ username: '', password: '', role: 'staff', staff_id: '', full_name: '', is_active: true });
+    setForm({
+      username: '', password: '', role: 'staff', staff_id: '', full_name: '',
+      phone: '', address: '', start_date: new Date().toISOString().slice(0, 10), is_active: true
+    });
     setModalOpen(true);
   }
 
@@ -34,6 +38,9 @@ export default function UsersTab({ users, staff, onRefresh }) {
       role: u.role,
       staff_id: u.staff_id || '',
       full_name: u.full_name,
+      phone: u.phone || '',
+      address: u.address || '',
+      start_date: u.start_date || '',
       is_active: Boolean(u.is_active),
     });
     setModalOpen(true);
@@ -43,7 +50,15 @@ export default function UsersTab({ users, staff, onRefresh }) {
     const found = staff.find((s) => String(s.id) === String(staffId));
     if (found) {
       const inferredRole = found.role === 'Trưởng phòng' ? 'manager' : 'staff';
-      setForm({ ...form, staff_id: staffId, full_name: found.name, role: inferredRole });
+      setForm({
+        ...form,
+        staff_id: staffId,
+        full_name: found.name,
+        role: inferredRole,
+        phone: found.phone || form.phone,
+        address: found.address || form.address,
+        start_date: found.start_date || form.start_date,
+      });
     } else {
       setForm({ ...form, staff_id: '' });
     }
@@ -58,6 +73,9 @@ export default function UsersTab({ users, staff, onRefresh }) {
           role: form.role,
           staff_id: form.staff_id || null,
           full_name: form.full_name,
+          phone: form.phone,
+          address: form.address,
+          start_date: form.start_date,
           is_active: form.is_active,
         };
         if (form.password) payload.password = form.password;
@@ -104,7 +122,8 @@ export default function UsersTab({ users, staff, onRefresh }) {
                 <th className="px-5 py-3.5">Tên đăng nhập</th>
                 <th className="px-5 py-3.5">Họ và tên</th>
                 <th className="px-5 py-3.5">Cấp quyền</th>
-                <th className="px-5 py-3.5">Liên kết nhân sự</th>
+                <th className="px-5 py-3.5">Ngày vào làm</th>
+                <th className="px-5 py-3.5">SĐT & Địa chỉ</th>
                 <th className="px-5 py-3.5">Trạng thái</th>
                 <th className="px-5 py-3.5 text-right">Thao tác</th>
               </tr>
@@ -119,8 +138,13 @@ export default function UsersTab({ users, staff, onRefresh }) {
                     <td className="px-5 py-3.5">
                       <Badge className={r.cls}>{r.label}</Badge>
                     </td>
+                    <td className="px-5 py-3.5 text-slate-600 text-xs whitespace-nowrap">
+                      {u.start_date || '—'}
+                      {u.staff_code && <div className="text-[11px] text-slate-400">Mã: {u.staff_code}</div>}
+                    </td>
                     <td className="px-5 py-3.5 text-slate-600 text-xs">
-                      {u.staff_code ? `${u.staff_code} (${u.staff_role})` : '—'}
+                      <div>{u.phone || '—'}</div>
+                      {u.address && <div className="text-[11px] text-slate-400 max-w-xs truncate">{u.address}</div>}
                     </td>
                     <td className="px-5 py-3.5">
                       {u.is_active ? (
@@ -215,6 +239,35 @@ export default function UsersTab({ users, staff, onRefresh }) {
                 <option value="admin">Admin (Toàn quyền)</option>
               </select>
             </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Thời gian vào làm</label>
+              <input
+                type="date"
+                value={form.start_date}
+                onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Số điện thoại</label>
+              <input
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                placeholder="VD: 0905123456"
+                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Địa chỉ</label>
+            <input
+              value={form.address}
+              onChange={(e) => setForm({ ...form, address: e.target.value })}
+              placeholder="VD: Số 12, Đường..., TP. Nha Trang"
+              className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
+            />
           </div>
           {editing && editing.username !== 'admin' && (
             <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">

@@ -125,6 +125,8 @@ export async function initDatabase() {
       specialty TEXT DEFAULT '',
       phone TEXT DEFAULT '',
       email TEXT DEFAULT '',
+      address TEXT DEFAULT '',
+      start_date TEXT DEFAULT '',
       status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'inactive')),
       annual_leave_quota REAL NOT NULL DEFAULT 12,
       created_at TEXT ${nowDef}
@@ -247,6 +249,9 @@ export async function initDatabase() {
       role TEXT NOT NULL CHECK(role IN ('admin', 'manager', 'director', 'staff')),
       staff_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
       full_name TEXT NOT NULL,
+      phone TEXT DEFAULT '',
+      address TEXT DEFAULT '',
+      start_date TEXT DEFAULT '',
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT ${nowDef}
     );
@@ -292,8 +297,14 @@ export async function initDatabase() {
     );
   `);
 
-  // Legacy SQLite column migrations (only needed for existing local SQLite DB)
-  if (!isPg) {
+  // Column migrations for both PostgreSQL and SQLite
+  if (isPg) {
+    await dbExec("ALTER TABLE staff ADD COLUMN IF NOT EXISTS address TEXT DEFAULT '';");
+    await dbExec("ALTER TABLE staff ADD COLUMN IF NOT EXISTS start_date TEXT DEFAULT '';");
+    await dbExec("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT DEFAULT '';");
+    await dbExec("ALTER TABLE users ADD COLUMN IF NOT EXISTS address TEXT DEFAULT '';");
+    await dbExec("ALTER TABLE users ADD COLUMN IF NOT EXISTS start_date TEXT DEFAULT '';");
+  } else {
     const eqCols = await dbAll('PRAGMA table_info(equipment)');
     if (!eqCols.some((c) => c.name === 'workshop_id')) {
       await dbExec('ALTER TABLE equipment ADD COLUMN workshop_id INTEGER REFERENCES workshops(id) ON DELETE SET NULL;');
@@ -301,6 +312,22 @@ export async function initDatabase() {
     const staffCols = await dbAll('PRAGMA table_info(staff)');
     if (!staffCols.some((c) => c.name === 'annual_leave_quota')) {
       await dbExec('ALTER TABLE staff ADD COLUMN annual_leave_quota REAL NOT NULL DEFAULT 12;');
+    }
+    if (!staffCols.some((c) => c.name === 'address')) {
+      await dbExec("ALTER TABLE staff ADD COLUMN address TEXT DEFAULT '';");
+    }
+    if (!staffCols.some((c) => c.name === 'start_date')) {
+      await dbExec("ALTER TABLE staff ADD COLUMN start_date TEXT DEFAULT '';");
+    }
+    const userCols = await dbAll('PRAGMA table_info(users)');
+    if (!userCols.some((c) => c.name === 'phone')) {
+      await dbExec("ALTER TABLE users ADD COLUMN phone TEXT DEFAULT '';");
+    }
+    if (!userCols.some((c) => c.name === 'address')) {
+      await dbExec("ALTER TABLE users ADD COLUMN address TEXT DEFAULT '';");
+    }
+    if (!userCols.some((c) => c.name === 'start_date')) {
+      await dbExec("ALTER TABLE users ADD COLUMN start_date TEXT DEFAULT '';");
     }
     const dailyCols = await dbAll('PRAGMA table_info(daily_operation_logs)');
     if (!dailyCols.some((c) => c.name === 'updated_at')) {

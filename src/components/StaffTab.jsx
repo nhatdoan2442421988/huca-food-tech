@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Edit3, Mail, Phone, Plus, Trash2, UserCheck } from 'lucide-react';
+import { Calendar, Edit3, Mail, MapPin, Phone, Plus, Trash2, UserCheck } from 'lucide-react';
 import { api } from '../api.js';
 import { Badge, Modal } from './ui.jsx';
 
@@ -14,12 +14,12 @@ export default function StaffTab({ staff, user, onRefresh }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({
-    code: '', name: '', role: 'Nhân viên', specialty: '', phone: '', email: ''
+    code: '', name: '', role: 'Nhân viên', specialty: '', phone: '', email: '', address: '', start_date: ''
   });
 
   function openNew() {
     setEditing(null);
-    setForm({ code: `KT-0${staff.length + 1}`, name: '', role: 'Nhân viên', specialty: '', phone: '', email: '' });
+    setForm({ code: `KT-0${staff.length + 1}`, name: '', role: 'Nhân viên', specialty: '', phone: '', email: '', address: '', start_date: new Date().toISOString().slice(0, 10) });
     setModalOpen(true);
   }
 
@@ -27,7 +27,8 @@ export default function StaffTab({ staff, user, onRefresh }) {
     setEditing(s);
     setForm({
       code: s.code, name: s.name, role: s.role,
-      specialty: s.specialty || '', phone: s.phone || '', email: s.email || ''
+      specialty: s.specialty || '', phone: s.phone || '', email: s.email || '',
+      address: s.address || '', start_date: s.start_date || ''
     });
     setModalOpen(true);
   }
@@ -97,12 +98,18 @@ export default function StaffTab({ staff, user, onRefresh }) {
                   <UserCheck className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                   <span>Chuyên môn: <b>{s.specialty || 'Kỹ thuật tổng hợp'}</b></span>
                 </div>
-                {s.phone && (
-                  <div className="flex items-center gap-2">
-                    <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>{s.phone}</span>
-                  </div>
-                )}
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>Ngày vào làm: <b>{s.start_date || 'Chưa cập nhật'}</b></span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>SĐT: <b>{s.phone || '—'}</b></span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>Địa chỉ: <b>{s.address || 'Chưa cập nhật'}</b></span>
+                </div>
                 {s.email && (
                   <div className="flex items-center gap-2">
                     <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -146,8 +153,18 @@ export default function StaffTab({ staff, user, onRefresh }) {
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Thời gian vào làm</label>
+              <input type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm" />
+            </div>
+            <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Số điện thoại</label>
               <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Địa chỉ</label>
+              <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm" />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Email</label>
